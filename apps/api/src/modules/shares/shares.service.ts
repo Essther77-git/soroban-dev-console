@@ -76,6 +76,20 @@ export class CreateShareDto {
   expiresInSeconds?: number;
 }
 
+/** #1581: share list page size when the caller sends none, and the largest allowed. */
+export const SHARE_LIST_DEFAULT_PAGE_SIZE = 20;
+export const SHARE_LIST_MAX_PAGE_SIZE = 100;
+
+/** #1581: 400 instead of silently clamping an oversized page. */
+export function assertShareListBounds(query: { pageSize?: number; take?: number }) {
+  for (const name of ["pageSize", "take"] as const) {
+    const value = query[name];
+    if (value !== undefined && Number(value) > SHARE_LIST_MAX_PAGE_SIZE) {
+      throw new BadRequestException(`${name} must not be greater than ${SHARE_LIST_MAX_PAGE_SIZE}`);
+    }
+  }
+}
+
 /** Pagination and filtering for share list */
 export class ListSharesDto {
   @IsOptional()
@@ -88,7 +102,7 @@ export class ListSharesDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(100)
+  @Max(SHARE_LIST_MAX_PAGE_SIZE)
   pageSize?: number;
 
   /** Legacy offset (backward compatibility). */
@@ -103,7 +117,7 @@ export class ListSharesDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(100)
+  @Max(SHARE_LIST_MAX_PAGE_SIZE)
   take?: number;
 
   @IsOptional()
@@ -343,7 +357,10 @@ export class SharesService {
       throw new ForbiddenException("You do not own this workspace");
     }
 
-    const { page, pageSize, skip, take } = normalizePagination(query);
+    assertShareListBounds(query);
+    const { page, pageSize, skip, take } = normalizePagination(query, {
+      pageSize: SHARE_LIST_DEFAULT_PAGE_SIZE,
+    });
     const sortBy = query.sortBy ?? "createdAt";
     const sortOrder = query.sortOrder ?? "desc";
 
